@@ -73,6 +73,9 @@ services:
       MONGODB_URI: ${MONGODB_URI}
       OPENAI_API_KEY: ${OPENAI_API_KEY}
       GOOGLE_MAP_API: ${GOOGLE_MAP_API}
+    networks:
+      - default
+      - database
 
   # Portal micro-frontends: the hub plus one app per module, each on its own
   # subdomain. They share the login cookie scoped to .exyconn.com and all talk
@@ -293,6 +296,9 @@ services:
       NODE_ENV: production
       MONGODB_URI: ${MONGODB_URI}
       PUBLIC_URL: https://demos.exyconn.com/calling-bot-demo/api
+    networks:
+      - default
+      - database
 
   # The Meeting Assistant's meeting bot: joins Google Meet calls in Chromium on a virtual
   # display and records them for their owner. No published port: it only calls portal-server
@@ -440,10 +446,12 @@ services:
       retries: 3
     depends_on:
       - docker-proxy
-    # default: the host-published port; docker-api: the only route to the socket proxy.
+    # default: the host-published port; docker-api: the only route to the socket proxy;
+    # database: MongoDB.
     networks:
       - default
       - docker-api
+      - database
 
   # A GET-only window onto the Docker engine for portal-server's Infrastructure screen.
   # Everything that could change the host — POST, exec, build, swarm, the secrets and
@@ -490,3 +498,9 @@ networks:
   # No gateway, no host or internet access: portal-server <-> docker-proxy only.
   docker-api:
     internal: true
+  # MongoDB runs as `duncit-mongo` on this network, owned by duncit's stack on the same
+  # host, and MONGODB_URI names that container. A service left off it cannot resolve the
+  # database (EAI_AGAIN), so every service that reads MONGODB_URI joins it.
+  database:
+    name: duncit_default
+    external: true

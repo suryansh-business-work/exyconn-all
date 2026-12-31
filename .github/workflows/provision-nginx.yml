@@ -14,11 +14,13 @@ name: Provision nginx & TLS
 #
 # Type "diagnose" instead to run deploy/diagnose.sh: it changes nothing and reports why
 # the API is down (redacted container logs and whether the database answers).
+# Type "reconnect-db" to run deploy/reconnect-db.sh: it puts the services that need
+# MongoDB back on its network and restarts them.
 on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type "provision" to rewrite nginx and certificates, or "diagnose" (read-only)'
+        description: 'Type "provision" (nginx and certificates), "diagnose" (read-only) or "reconnect-db"'
         required: true
         default: ''
 
@@ -31,35 +33,37 @@ permissions:
   contents: read
 
 jobs:
-  diagnose:
-    name: Diagnose the server (read-only)
-    if: inputs.confirm == 'diagnose'
+  # The `if` admits only these two values, so the input is safe to use as a script name.
+  script:
+    name: Run deploy/${{ inputs.confirm }}.sh
+    if: inputs.confirm == 'diagnose' || inputs.confirm == 'reconnect-db'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Copy the diagnosis script to the server
+      - name: Copy the script to the server
         uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_KEY }}
           port: ${{ secrets.SSH_PORT }}
-          source: deploy/diagnose.sh
+          source: deploy/${{ inputs.confirm }}.sh
           target: /opt/exyconn-deploy
           strip_components: 1
-      - name: Diagnose
+      - name: Run it
         uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_KEY }}
           port: ${{ secrets.SSH_PORT }}
-          script: bash /opt/exyconn-deploy/diagnose.sh
+          command_timeout: 12m
+          script: bash /opt/exyconn-deploy/${{ inputs.confirm }}.sh
 
   provision:
     name: Install vhosts & certificates
-    if: inputs.confirm != 'diagnose'
+    if: inputs.confirm != 'diagnose' && inputs.confirm != 'reconnect-db'
     runs-on: ubuntu-latest
     steps:
       - name: Check the confirmation

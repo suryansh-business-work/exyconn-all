@@ -53,6 +53,16 @@ Containers listen only on `127.0.0.1:<port>`; host nginx terminates TLS and prox
 public domain to its port. Every portal domain serves the same sign-in at `/login`, styled
 per portal from Admin > Branding > Login Pages — see [docs/portal/portals.md](docs/portal/portals.md).
 
+## Database network
+
+MongoDB runs on the same host as the `duncit-mongo` container of duncit's stack, and
+`MONGODB_URI` names that container. `portal-server`, `tools-api` and `calling-bot-voice` therefore
+join duncit's `duncit_default` network (`database` in `docker-compose.prod.yml`). Connecting a
+container by hand is not enough: the next deploy recreates it without the connection.
+
+To repair a running stack without a deploy, run the **Provision nginx & TLS** workflow with
+`reconnect-db`. `diagnose` (read-only) reports why the API is down.
+
 ## 0. Rotate the leaked secrets FIRST
 
 The credentials shared during setup must be treated as public. **Rotate every one** before
