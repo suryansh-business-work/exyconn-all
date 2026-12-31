@@ -147,15 +147,15 @@ DOMAINS=(
   "status.exyconn.com"
 )
 
-echo "==> 1/4  Backing up current nginx config to ${BACKUP}"
+echo "==> 1/5  Backing up current nginx config to ${BACKUP}"
 mkdir -p "${NGINX_SNIPPETS}"
 tar -czf "${BACKUP}" -C /etc/nginx sites-available sites-enabled snippets 2>/dev/null || true
 
-echo "==> 2/4  Ensuring nginx + certbot are installed"
+echo "==> 2/5  Ensuring nginx + certbot are installed"
 command -v nginx   >/dev/null || { apt-get update && apt-get install -y nginx; }
 command -v certbot >/dev/null || { apt-get update && apt-get install -y certbot python3-certbot-nginx; }
 
-echo "==> 3/4  Installing the Exyconn vhosts (other sites are left untouched)"
+echo "==> 3/5  Installing the Exyconn vhosts (other sites are left untouched)"
 install -m 644 "${SRC_DIR}"/snippets/exyconn-*.conf "${NGINX_SNIPPETS}/"
 install -m 644 "${SRC_DIR}/http/${HTTP_CONTEXT}" "${NGINX_AVAILABLE}/${HTTP_CONTEXT}"
 ln -sf "${NGINX_AVAILABLE}/${HTTP_CONTEXT}" "${NGINX_ENABLED}/${HTTP_CONTEXT}"
@@ -204,7 +204,7 @@ retire_moved_hosts
 nginx -t || rollback
 systemctl reload nginx
 
-echo "==> 4/4  Obtaining/renewing TLS certificates (certbot skips ones already valid)"
+echo "==> 4/5  Obtaining/renewing TLS certificates (certbot skips ones already valid)"
 # Certbot runs one instance per host, and this box is shared: a duncit deploy or a renew
 # timer can hold the lock while we run (the snap renew at 06:29/18:31 UTC holds it for
 # over 5 minutes). "Busy" is not "missing", so wait for the lock (up to 10 minutes)
@@ -238,6 +238,36 @@ for entry in "${DOMAINS[@]}"; do
 done
 
 nginx -t && systemctl reload nginx
+
+echo "==> 5/5  Scheduling certificate renewal (twice a day)"
+install -m 700 "$(dirname "${SRC_DIR}")/renew-certificates.sh" /usr/local/sbin/exyconn-renew-certificates
+cat >/etc/systemd/system/exyconn-cert-renew.service <<'UNIT'
+[Unit]
+Description=Exyconn TLS certificate renewal
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/exyconn-renew-certificates
+UNIT
+
+cat >/etc/systemd/system/exyconn-cert-renew.timer <<'UNIT'
+[Unit]
+Description=Twice-daily Exyconn TLS certificate renewal
+
+[Timer]
+OnCalendar=*-*-* 03,15:00:00
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+
+systemctl daemon-reload
+systemctl enable --now exyconn-cert-renew.timer
+
 echo "==> Done. The Exyconn sites are served over HTTPS; all other sites untouched."
 echo "    Backup of the previous config: ${BACKUP}"
 if [ ${#FAILED[@]} -gt 0 ]; then

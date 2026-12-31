@@ -124,6 +124,19 @@ ssh root@148.135.136.107 'bash /opt/exyconn-deploy/server-setup.sh'
 It backs up nginx, installs the vhosts, and runs certbot. It is **additive and
 idempotent** — safe to re-run, and certbot skips any certificate still valid.
 
+### Certificate renewal
+
+`server-setup.sh` also installs the `exyconn-cert-renew` systemd timer, which runs
+[deploy/renew-certificates.sh](deploy/renew-certificates.sh) on the server twice a day:
+`certbot renew`, then a check of every `exyconn.com` name nginx serves. The **SSL
+certificates** workflow runs the same script daily and posts to Slack when a certificate
+is invalid or has less than 15 days left.
+
+```bash
+systemctl list-timers exyconn-cert-renew.timer   # when it runs next
+journalctl -u exyconn-cert-renew -n 50           # what the last run found
+```
+
 > ⚠️ **This box also hosts duncit** (`duncit.com` + ~10 `duncit-staging-*` containers).
 > The script deliberately does **not** wipe `sites-enabled`; doing so would take duncit
 > offline. Never "clear out" nginx on this server.
