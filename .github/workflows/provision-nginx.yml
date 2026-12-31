@@ -14,13 +14,13 @@ name: Provision nginx & TLS
 #
 # Type "diagnose" instead to run deploy/diagnose.sh: it changes nothing and reports why
 # the API is down (redacted container logs and whether the database answers).
-# Type "reconnect-db" to run deploy/reconnect-db.sh: it puts the services that need
-# MongoDB back on its network and restarts them.
+# Type "restore-db" to run deploy/restore-db.sh: it starts the database container again
+# from its existing data and restarts the services that need it.
 on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type "provision" (nginx and certificates), "diagnose" (read-only) or "reconnect-db"'
+        description: 'Type "provision" (nginx and certificates), "diagnose" (read-only) or "restore-db"'
         required: true
         default: ''
 
@@ -36,7 +36,7 @@ jobs:
   # The `if` admits only these two values, so the input is safe to use as a script name.
   script:
     name: Run deploy/${{ inputs.confirm }}.sh
-    if: inputs.confirm == 'diagnose' || inputs.confirm == 'reconnect-db'
+    if: inputs.confirm == 'diagnose' || inputs.confirm == 'restore-db'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -63,7 +63,7 @@ jobs:
 
   provision:
     name: Install vhosts & certificates
-    if: inputs.confirm != 'diagnose' && inputs.confirm != 'reconnect-db'
+    if: inputs.confirm != 'diagnose' && inputs.confirm != 'restore-db'
     runs-on: ubuntu-latest
     steps:
       - name: Check the confirmation
