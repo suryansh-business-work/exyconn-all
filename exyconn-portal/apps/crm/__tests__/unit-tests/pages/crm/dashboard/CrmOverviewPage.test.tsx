@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
@@ -97,6 +97,10 @@ beforeEach(() => {
   hook.answer = answered({ crmDashboard: dashboard });
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe('CRM overview', () => {
   it('shows the headline numbers and the findings for the period', () => {
     renderPage();
@@ -118,13 +122,21 @@ describe('CRM overview', () => {
   });
 
   it('asks for this month by default and for the quarter once it is chosen, in the address', async () => {
+    // Pinned to a quarter's last month, when both periods end on the same day.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-31T09:00:00.000Z') });
     renderPage();
-    const first = hook.variables as { from: string; to: string };
+    expect(hook.variables).toMatchObject({
+      from: '2026-12-01T00:00:00.000Z',
+      to: '2027-01-01T00:00:00.000Z',
+    });
 
     await userEvent.click(screen.getByRole('button', { name: 'This quarter' }));
 
     expect(screen.getByLabelText('url')).toHaveTextContent('/?period=quarter');
-    expect((hook.variables as { to: string }).to).not.toBe(first.to);
+    expect(hook.variables).toMatchObject({
+      from: '2026-10-01T00:00:00.000Z',
+      to: '2027-01-01T00:00:00.000Z',
+    });
   });
 
   it('waits for both days of a custom period before asking', () => {
