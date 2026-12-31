@@ -85,4 +85,29 @@ systemctl is-active mongod 2>/dev/null | sed 's/^/mongod service: /'
 docker ps -a --format '{{.Names}} | {{.Status}} | {{.Networks}} | {{.Ports}}' | grep -i mongo | redact
 ss -ltnH 2>/dev/null | awk '$4 ~ /:27017$/ {print "listening on " $4}' | sed -E 's#0\.0\.0\.0#all-interfaces#' | redact
 ufw status 2>/dev/null | grep 27017 | redact
+
+echo "== where MONGODB_URI's host name exists"
+uri="$(grep -E '^MONGODB_URI=' /opt/exyconn/.env | head -1 | cut -d= -f2- | tr -d "\"'")"
+authority="${uri#*://}"
+authority="${authority%%/*}"
+first="${authority##*@}"
+host="${first%%[:,]*}"
+for guess in mongo mongodb duncit-mongo exyconn-mongo exyconn-mongodb shared-mongo database db; do
+  [ "${host}" = "${guess}" ] && echo "the host name is: ${guess}"
+done
+echo "docker networks: $(docker network ls --format '{{.Name}}' | tr '\n' ' ')"
+docker inspect -f '{{range $net, $cfg := .NetworkSettings.Networks}}duncit-mongo on {{$net}} answers to: {{join $cfg.Aliases " "}} {{join $cfg.DNSNames " "}}{{println}}{{end}}' duncit-mongo
+image="$(docker inspect -f '{{.Config.Image}}' exyconn-website)"
+for network in $(docker network ls --format '{{.Name}}' | grep -vE '^(host|none)$'); do
+  if docker run --rm --network "${network}" --entrypoint getent "${image}" hosts "${host}" >/dev/null 2>&1; then
+    echo "${network}: resolves"
+  else
+    echo "${network}: does not resolve"
+  fi
+done
+docker run --rm --network duncit_default --entrypoint nc "${image}" -z -w 5 duncit-mongo 27017 2>&1 | redact
+echo "duncit-mongo:27017 from duncit_default: exit ${PIPESTATUS[0]}"
+echo "files that name the host:"
+grep -lswF -- "${host}" /etc/hosts /opt/*/docker-compose*.y*ml /opt/*/*.env /opt/*/.env
+ls -A /opt/exyconn
 exit 0
