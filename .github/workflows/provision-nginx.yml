@@ -11,11 +11,16 @@ name: Provision nginx & TLS
 # It also installs the exyconn security-header and rate-limit snippets
 # (deploy/nginx/snippets, deploy/nginx/http) and syncs their includes into the
 # certbot-managed vhosts, rolling back if `nginx -t` fails.
+#
+# Type "diagnose" instead to run deploy/diagnose.sh: it changes nothing and reports why
+# the API is down (redacted container logs and whether the database answers).
+# Type "restore-db" to run deploy/restore-db.sh: it starts the database container again
+# from its existing data and restarts the services that need it.
 on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type "provision" to confirm rewriting nginx config and requesting certificates'
+        description: 'Type "provision" (nginx and certificates), "diagnose" (read-only) or "restore-db"'
         required: true
         default: ''
 
@@ -28,8 +33,37 @@ permissions:
   contents: read
 
 jobs:
+  # The `if` admits only these two values, so the input is safe to use as a script name.
+  script:
+    name: Run deploy/${{ inputs.confirm }}.sh
+    if: inputs.confirm == 'diagnose' || inputs.confirm == 'restore-db'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Copy the script to the server
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.SSH_PORT }}
+          source: deploy/${{ inputs.confirm }}.sh
+          target: /opt/exyconn-deploy
+          strip_components: 1
+      - name: Run it
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.SSH_PORT }}
+          command_timeout: 12m
+          script: bash /opt/exyconn-deploy/${{ inputs.confirm }}.sh
+
   provision:
     name: Install vhosts & certificates
+    if: inputs.confirm != 'diagnose' && inputs.confirm != 'restore-db'
     runs-on: ubuntu-latest
     steps:
       - name: Check the confirmation

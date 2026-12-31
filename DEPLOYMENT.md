@@ -53,6 +53,16 @@ Containers listen only on `127.0.0.1:<port>`; host nginx terminates TLS and prox
 public domain to its port. Every portal domain serves the same sign-in at `/login`, styled
 per portal from Admin > Branding > Login Pages — see [docs/portal/portals.md](docs/portal/portals.md).
 
+## Database
+
+MongoDB is the `exyconn-mongo` container, run by its own compose file in `/opt/exyconn-mongo` on
+the server, not by `docker-compose.prod.yml`. `MONGODB_URI` names it. The deploy removes leftover
+`exyconn-*` containers and must keep skipping this one.
+
+If it is gone, run the **Provision nginx & TLS** workflow with `restore-db`: it starts the
+database only over existing data, then restarts the services. `diagnose` (read-only) reports why
+the API is down.
+
 ## 0. Rotate the leaked secrets FIRST
 
 The credentials shared during setup must be treated as public. **Rotate every one** before
