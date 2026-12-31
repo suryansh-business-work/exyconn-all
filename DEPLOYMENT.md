@@ -124,6 +124,19 @@ ssh root@148.135.136.107 'bash /opt/exyconn-deploy/server-setup.sh'
 It backs up nginx, installs the vhosts, and runs certbot. It is **additive and
 idempotent** — safe to re-run, and certbot skips any certificate still valid.
 
+### Certificate renewal
+
+`server-setup.sh` also installs the `exyconn-cert-renew` systemd timer, which runs
+[deploy/renew-certificates.sh](deploy/renew-certificates.sh) on the server twice a day:
+`certbot renew`, then a check of every `exyconn.com` name nginx serves. The **SSL
+certificates** workflow runs the same script daily and posts to Slack when a certificate
+is invalid or has less than 15 days left.
+
+```bash
+systemctl list-timers exyconn-cert-renew.timer   # when it runs next
+journalctl -u exyconn-cert-renew -n 50           # what the last run found
+```
+
 > ⚠️ **This box also hosts duncit** (`duncit.com` + ~10 `duncit-staging-*` containers).
 > The script deliberately does **not** wipe `sites-enabled`; doing so would take duncit
 > offline. Never "clear out" nginx on this server.
@@ -176,24 +189,9 @@ that answer from the internet are:
 | --- | --- |
 | 22 | SSH |
 | 80, 443 | nginx — every domain, including the Infinity Home app on `iot.exyconn.com` |
-| 1883 | MQTT, **plaintext** |
-| 8883 | MQTT over TLS (certificate `CN=iot.exyconn.com`) |
 
 Nothing else leaks: `docker-compose.prod.yml` binds every container to `127.0.0.1`, so
 the 4000–4047 app ports, MongoDB and the Docker API are all unreachable.
-
-The MQTT broker belongs to the Infinity Home stack, not this repo. It does require
-credentials (an anonymous CONNECT is refused with CONNACK `0x05`), but 1883 carries
-them in clear text. To take both ports off the internet, run the **Close the MQTT
-ports** workflow and type `close-mqtt` in the confirm box; it runs
-`deploy/close-mqtt-ports.sh`, then checks from outside that the ports stopped
-answering and that 443 still serves.
-
-> ⚠️ The broker keeps listening on localhost, so the Infinity Home web app (which uses
-> its own `/api/mqtt` and `/ws` on 443) is unaffected. **Physical devices connecting
-> from outside are cut off** — re-home them before running it. If the broker turns out
-> to be a published Docker port, ufw cannot close it: the script says so and fails, and
-> the port has to be bound to `127.0.0.1` in that stack instead.
 
 ## Notes / caveats
 
